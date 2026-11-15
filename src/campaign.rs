@@ -40,8 +40,10 @@ pub fn build_campaigns(transactions: &[Transaction]) -> Vec<Campaign> {
                 balance += t.quantity;
             } else if t.action == "Sell" {
                 balance -= t.quantity;
+            } else if t.action == "Reverse Split" {
+                balance = t.quantity;
             }
-            let now_zero = balance == Decimal::ZERO;
+            let now_zero = balance <= Decimal::ZERO;
 
             if was_zero && balance > Decimal::ZERO {
                 current = Some(Campaign {

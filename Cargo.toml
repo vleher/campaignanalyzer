@@ -10,3 +10,4 @@ clap = {version="4.6.7", features=["derive"]}
 csv = "1"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 serde = { version = "1", features = ["derive"] }
+simplecsv = {version="0.1.0", path="/home/leher/workspace/simplecsv/"}

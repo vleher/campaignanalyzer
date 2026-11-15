@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use chrono::Datelike;
 use rust_decimal::Decimal;
+use simplecsv::csv::CSVBuilder;
 
 use crate::transaction::Transaction;
 
@@ -106,6 +107,7 @@ fn aggregate_transactions(
                     entry.withdrawal_total += transaction.amount;
                 }
             }
+            "MoneyLink Transfer" => entry.deposit_total += transaction.amount,
             _ => {}
         }
 
@@ -141,42 +143,38 @@ pub fn summarize_totals(totals: &HashMap<(i32, u32), Totals>) {
     // Sort hashmap by year and month
     let mut totals: Vec<(&(i32, u32), &Totals)> = totals.iter().collect();
     totals.sort_by_key(|&(k, _)| k);
-    println!();
-    // Print the totals as a table with columns for year, month, buy to close, sell to open, buy, sell, option total, stock total, all total, deposit total, and withdrawal total
-    println!(
-        "{:<6} {:<6} {:<15} {:<15} {:<15} {:<15} {:<15} {:<15} {:<15} {:<15} {:<15} {:<15}",
-        "Year",
-        "Month",
-        "OptionPremium",
-        "OptionBuyback",
-        "StockBuy",
-        "StockSell",
-        "StockNet",
-        "OptionNet",
-        "NetTrading",
-        "NetInvestment",
-        "NetCashInflow",
-        "NetCashOutflow"
-    );
-    println!("{}", "-".repeat(172));
+
+    let csv_builder = CSVBuilder::new();
+    let header_string = "Year,Month,OptionPremium,OptionBuyback,OptionRatio,StockBuy,StockSell,StockNet,OptionNet,NetTrading,NetInvestment,NetCashInFlow,NetCashOutFlow";
+    let csv_builder = csv_builder
+        .has_header(true)
+        .header(header_string.to_string());
+
+    let mut rows: Vec<String> = Vec::new();
 
     for ((year, month), totals) in &totals {
-        println!(
-            "{:<6} {:<6} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2}",
+        let mut option_ratio = Decimal::from(0);
+        if !totals.buy_to_close.is_zero() {
+            option_ratio = totals.sell_to_open / totals.buy_to_close.abs();
+        }
+        rows.push(format!(
+            "{},{},${},${},{:.2},${},${},${},${},${},${},${},${}",
             year,
             month,
             totals.sell_to_open,
             totals.buy_to_close,
+            option_ratio,
             totals.buy,
             totals.sell,
             totals.net_stock,
             totals.net_option,
             totals.net_trading,
-			totals.net_investment,
+            totals.net_investment,
             totals.deposit_total,
             totals.withdrawal_total
-        );
+        ));
     }
+    rows.push("".to_string());
 
     // Sum each column and print the totals
     let mut total_buy_to_close = Decimal::from(0);
@@ -202,20 +200,27 @@ pub fn summarize_totals(totals: &HashMap<(i32, u32), Totals>) {
         total_deposit_total += totals.deposit_total;
         total_withdrawal_total += totals.withdrawal_total;
     }
-    println!();
-    println!(
-        "{:<6} {:<6} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2} {:<15.2}",
-        "Total",
+    let mut total_option_ratio = Decimal::from(0);
+    if !total_buy_to_close.is_zero() {
+        total_option_ratio = total_sell_to_open / total_buy_to_close.abs();
+    }
+
+    rows.push(format!(
+        "{},{},${},${},{:.2},${},${},${},${},${},${},${},${}",
+        "Totals",
         "",
         total_sell_to_open,
         total_buy_to_close,
+        total_option_ratio,
         total_buy,
         total_sell,
         total_stock_total,
         total_option_total,
         total_all_total,
-		total_net_investment,
+        total_net_investment,
         total_deposit_total,
         total_withdrawal_total
-    );
+    ));
+
+    csv_builder.rows(rows).build().pretty_print();
 }

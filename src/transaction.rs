@@ -20,4 +20,17 @@ impl Transaction {
     pub fn is_option(&self) -> bool {
         !self.is_stock()
     }
+
+    pub fn pretty_print(&self) -> String {
+        format!(
+            "{:#?} {:20} {:5} {:5} {:5} {:15} {}",
+            self.date,
+            self.action,
+            self.symbol,
+            self.quantity,
+            self.price,
+            self.amount,
+            self.description,
+        )
+    }
 }

@@ -12,6 +12,12 @@ struct Args {
     // Start Date
     #[arg(short, long, default_value_t = String::from("2020-01-01"))]
     date: String,
+    // Sort by returns
+    #[arg(short, long, default_value_t = String::from("N"))]
+    ret: String,
+    // Print Transactions
+    #[arg(short, long, default_value_t = false)]
+    transaction: bool,
 }
 
 fn main() -> Result<()> {
@@ -45,11 +51,20 @@ fn main() -> Result<()> {
             start_date
         );
     }
+
+    if args.transaction {
+        println!();
+        for t in &transactions {
+            println!("{}", t.pretty_print());
+        }
+    }
+
+    let sort_annual = args.ret;
     // Build and  attach options to campaigns
     let mut campaigns = campaign::build_campaigns(&transactions);
     campaign::attach_options(&mut campaigns, &transactions);
     let m = metrics::calculate_campaign_metrics(&campaigns);
-    metrics::summarize(&m);
+    metrics::summarize(&m, sort_annual);
 
     let monthly_totals = aggregation::aggregate_monthly_transactions(&transactions);
     aggregation::summarize_totals(&monthly_totals);
