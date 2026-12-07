@@ -21,6 +21,10 @@ impl Transaction {
         !self.is_stock()
     }
 
+    pub fn get_ticker(&self) -> Option<&str> {
+        self.symbol.split_whitespace().next()
+    }
+
     pub fn pretty_print(&self) -> String {
         format!(
             "{:#?} {:20} {:5} {:5} {:5} {:15} {}",

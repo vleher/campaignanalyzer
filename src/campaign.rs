@@ -7,6 +7,7 @@ use rust_decimal::Decimal;
 pub struct Campaign {
     pub id: usize,
     pub symbol: String,
+    pub position_size: Decimal,
     pub start: NaiveDate,
     pub end: Option<NaiveDate>,
     pub stock_transactions: Vec<Transaction>,
@@ -44,11 +45,11 @@ pub fn build_campaigns(transactions: &[Transaction]) -> Vec<Campaign> {
                 balance = t.quantity;
             }
             let now_zero = balance <= Decimal::ZERO;
-
             if was_zero && balance > Decimal::ZERO {
                 current = Some(Campaign {
                     id,
                     symbol: symbol.clone(),
+                    position_size: balance,
                     start: t.date,
                     end: None,
                     stock_transactions: vec![t.clone()],
@@ -60,6 +61,8 @@ pub fn build_campaigns(transactions: &[Transaction]) -> Vec<Campaign> {
                 if now_zero {
                     c.end = Some(t.date);
                     result.push(current.take().unwrap());
+                } else {
+                    c.position_size = balance;
                 }
             }
         }

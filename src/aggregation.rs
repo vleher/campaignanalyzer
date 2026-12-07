@@ -93,17 +93,10 @@ fn aggregate_transactions(
             "Buy" => entry.buy += transaction.amount,
             "Sell" => entry.sell += transaction.amount,
             "Journal" => {
-                if transaction
-                    .description
-                    .to_lowercase()
-                    .contains("transfer funds from")
-                {
+                let trans_descr = transaction.description.to_lowercase();
+                if trans_descr.contains("transfer funds from") {
                     entry.deposit_total += transaction.amount;
-                } else if transaction
-                    .description
-                    .to_lowercase()
-                    .contains("transfer funds to")
-                {
+                } else if trans_descr.contains("transfer funds to") {
                     entry.withdrawal_total += transaction.amount;
                 }
             }
@@ -140,87 +133,65 @@ pub fn aggregate_position_totals(transactions: &[Transaction]) -> HashMap<String
 }
 
 pub fn summarize_totals(totals: &HashMap<(i32, u32), Totals>) {
-    // Sort hashmap by year and month
-    let mut totals: Vec<(&(i32, u32), &Totals)> = totals.iter().collect();
-    totals.sort_by_key(|&(k, _)| k);
-
     let csv_builder = CSVBuilder::new();
     let header_string = "Year,Month,OptionPremium,OptionBuyback,OptionRatio,StockBuy,StockSell,StockNet,OptionNet,NetTrading,NetInvestment,NetCashInFlow,NetCashOutFlow";
     let csv_builder = csv_builder
         .has_header(true)
         .header(header_string.to_string());
 
-    let mut rows: Vec<String> = Vec::new();
+    let mut sorted_totals: Vec<_> = totals.iter().collect();
+    sorted_totals.sort_by_key(|(key, _)| *key);
 
-    for ((year, month), totals) in &totals {
-        let mut option_ratio = Decimal::from(0);
-        if !totals.buy_to_close.is_zero() {
-            option_ratio = totals.sell_to_open / totals.buy_to_close.abs();
-        }
-        rows.push(format!(
-            "{},{},${},${},{:.2},${},${},${},${},${},${},${},${}",
-            year,
-            month,
-            totals.sell_to_open,
-            totals.buy_to_close,
-            option_ratio,
-            totals.buy,
-            totals.sell,
-            totals.net_stock,
-            totals.net_option,
-            totals.net_trading,
-            totals.net_investment,
-            totals.deposit_total,
-            totals.withdrawal_total
-        ));
-    }
-    rows.push("".to_string());
+    let mut rows: Vec<String> = sorted_totals
+        .iter()
+        .map(|((year, month), totals)| format_summary_row(&year.to_string(), &month.to_string(), totals))
+        .collect();
+    rows.push(String::new());
 
-    // Sum each column and print the totals
-    let mut total_buy_to_close = Decimal::from(0);
-    let mut total_sell_to_open = Decimal::from(0);
-    let mut total_buy = Decimal::from(0);
-    let mut total_sell = Decimal::from(0);
-    let mut total_option_total = Decimal::from(0);
-    let mut total_stock_total = Decimal::from(0);
-    let mut total_all_total = Decimal::from(0);
-    let mut total_net_investment = Decimal::from(0);
-    let mut total_deposit_total = Decimal::from(0);
-    let mut total_withdrawal_total = Decimal::from(0);
-
-    for (_, totals) in &totals {
-        total_buy_to_close += totals.buy_to_close;
-        total_sell_to_open += totals.sell_to_open;
-        total_buy += totals.buy;
-        total_sell += totals.sell;
-        total_option_total += totals.net_option;
-        total_stock_total += totals.net_stock;
-        total_all_total += totals.net_trading;
-        total_net_investment += totals.net_investment;
-        total_deposit_total += totals.deposit_total;
-        total_withdrawal_total += totals.withdrawal_total;
-    }
-    let mut total_option_ratio = Decimal::from(0);
-    if !total_buy_to_close.is_zero() {
-        total_option_ratio = total_sell_to_open / total_buy_to_close.abs();
-    }
-
-    rows.push(format!(
-        "{},{},${},${},{:.2},${},${},${},${},${},${},${},${}",
-        "Totals",
-        "",
-        total_sell_to_open,
-        total_buy_to_close,
-        total_option_ratio,
-        total_buy,
-        total_sell,
-        total_stock_total,
-        total_option_total,
-        total_all_total,
-        total_net_investment,
-        total_deposit_total,
-        total_withdrawal_total
-    ));
+    let grand_totals = sum_totals(sorted_totals.iter().map(|entry| entry.1));
+    rows.push(format_summary_row("Totals", "", &grand_totals));
 
     csv_builder.rows(rows).build().pretty_print();
+}
+
+fn format_summary_row(year: &str, month: &str, totals: &Totals) -> String {
+    let option_ratio = if totals.buy_to_close.is_zero() {
+        Decimal::from(0)
+    } else {
+        totals.sell_to_open / totals.buy_to_close.abs()
+    };
+
+    format!(
+        "{},{},${},${},{:.2},${},${},${},${},${},${},${},${}",
+        year,
+        month,
+        totals.sell_to_open,
+        totals.buy_to_close,
+        option_ratio,
+        totals.buy,
+        totals.sell,
+        totals.net_stock,
+        totals.net_option,
+        totals.net_trading,
+        totals.net_investment,
+        totals.deposit_total,
+        totals.withdrawal_total
+    )
+}
+
+fn sum_totals<'a>(totals: impl Iterator<Item = &'a Totals>) -> Totals {
+    let mut sum = Totals::new();
+    for totals in totals {
+        sum.buy_to_close += totals.buy_to_close;
+        sum.sell_to_open += totals.sell_to_open;
+        sum.buy += totals.buy;
+        sum.sell += totals.sell;
+        sum.net_option += totals.net_option;
+        sum.net_stock += totals.net_stock;
+        sum.net_trading += totals.net_trading;
+        sum.net_investment += totals.net_investment;
+        sum.deposit_total += totals.deposit_total;
+        sum.withdrawal_total += totals.withdrawal_total;
+    }
+    sum
 }
